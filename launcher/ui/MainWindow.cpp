@@ -56,7 +56,14 @@
 #include <QApplication>
 #include <QButtonGroup>
 #include <QFileDialog>
+#include <QFont>
 #include <QHBoxLayout>
+#include <QVBoxLayout>
+#include <QFrame>
+#include <QStackedWidget>
+#include <QPixmap>
+#include <QStyle>
+#include <QSizePolicy>
 #include <QHeaderView>
 #include <QInputDialog>
 #include <QKeyEvent>
@@ -66,6 +73,7 @@
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QProgressDialog>
+#include <QPushButton>
 #include <QShortcut>
 #include <QStatusBar>
 #include <QToolBar>
@@ -428,10 +436,14 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
 
     setSelectedInstanceById(APPLICATION->settings()->get("SelectedInstance").toString());
 
+    // Keep the normal Prism functionality available behind a simple Crystal Project home screen.
+    setupCrystalDashboard();
+
     // removing this looks stupid
     view->setFocus();
 
     retranslateUi();
+    updateCrystalDashboard();
 }
 
 // macOS always has a native menu bar, so these fixes are not applicable
@@ -476,6 +488,321 @@ void MainWindow::retranslateUi()
             action->setText(action->text().arg(BuildConfig.LAUNCHER_DISPLAYNAME));
         if (action->toolTip().contains("%1"))
             action->setToolTip(action->toolTip().arg(BuildConfig.LAUNCHER_DISPLAYNAME));
+    }
+}
+
+void MainWindow::setupCrystalDashboard()
+{
+    m_crystalDashboardMode = true;
+    setWindowTitle(QStringLiteral("Crystal Project Launcher"));
+    setMinimumSize(900, 600);
+    resize(1160, 760);
+
+    ui->menuBar->hide();
+    ui->mainToolBar->hide();
+    ui->newsToolBar->hide();
+    ui->instanceToolBar->hide();
+    ui->statusBar->hide();
+
+    auto* root = new QWidget(ui->centralWidget);
+    root->setObjectName(QStringLiteral("CrystalRoot"));
+    auto* rootLayout = new QVBoxLayout(root);
+    rootLayout->setContentsMargins(0, 0, 0, 0);
+    rootLayout->setSpacing(0);
+
+    // Top bar: clear branding, current account and an always-visible settings shortcut.
+    auto* header = new QFrame(root);
+    header->setObjectName(QStringLiteral("CrystalHeader"));
+    header->setFixedHeight(68);
+    auto* headerLayout = new QHBoxLayout(header);
+    headerLayout->setContentsMargins(24, 0, 22, 0);
+    headerLayout->setSpacing(12);
+
+    auto* brand = new QLabel(QStringLiteral("CRYSTAL PROJECT"), header);
+    brand->setObjectName(QStringLiteral("CrystalBrand"));
+    QFont brandFont = brand->font();
+    brandFont.setPointSize(15);
+    brandFont.setWeight(QFont::Bold);
+    brand->setFont(brandFont);
+    headerLayout->addWidget(brand);
+
+    auto* brandDivider = new QLabel(QStringLiteral("/"), header);
+    brandDivider->setObjectName(QStringLiteral("CrystalMutedText"));
+    headerLayout->addWidget(brandDivider);
+    auto* edition = new QLabel(QStringLiteral("MINECRAFT 26.3  •  FABRIC"), header);
+    edition->setObjectName(QStringLiteral("CrystalHeaderEdition"));
+    headerLayout->addWidget(edition);
+    headerLayout->addStretch(1);
+
+    m_crystalAccountLabel = new QLabel(QStringLiteral("Аккаунт не выбран"), header);
+    m_crystalAccountLabel->setObjectName(QStringLiteral("CrystalAccountLabel"));
+    headerLayout->addWidget(m_crystalAccountLabel);
+    auto* accountButton = new QToolButton(header);
+    accountButton->setObjectName(QStringLiteral("CrystalHeaderButton"));
+    accountButton->setText(QStringLiteral("Аккаунт  ▾"));
+    accountButton->setToolButtonStyle(Qt::ToolButtonTextOnly);
+    accountButton->setMenu(ui->actionAccountsButton->menu());
+    accountButton->setPopupMode(QToolButton::InstantPopup);
+    accountButton->setCursor(Qt::PointingHandCursor);
+    headerLayout->addWidget(accountButton);
+    auto* settingsButton = new QToolButton(header);
+    settingsButton->setObjectName(QStringLiteral("CrystalHeaderButton"));
+    settingsButton->setText(QStringLiteral("Настройки"));
+    settingsButton->setToolButtonStyle(Qt::ToolButtonTextOnly);
+    settingsButton->setCursor(Qt::PointingHandCursor);
+    connect(settingsButton, &QToolButton::clicked, this, &MainWindow::on_actionSettings_triggered);
+    headerLayout->addWidget(settingsButton);
+    rootLayout->addWidget(header);
+
+    auto* body = new QWidget(root);
+    auto* bodyLayout = new QHBoxLayout(body);
+    bodyLayout->setContentsMargins(14, 14, 14, 14);
+    bodyLayout->setSpacing(16);
+
+    auto* sidebar = new QFrame(body);
+    sidebar->setObjectName(QStringLiteral("CrystalSidebar"));
+    sidebar->setFixedWidth(66);
+    auto* sidebarLayout = new QVBoxLayout(sidebar);
+    sidebarLayout->setContentsMargins(8, 12, 8, 12);
+    sidebarLayout->setSpacing(10);
+
+    auto makeNavButton = [sidebar](const QString& name, QStyle::StandardPixmap icon, const QString& tip) {
+        auto* button = new QToolButton(sidebar);
+        button->setObjectName(QStringLiteral("CrystalNavButton"));
+        button->setIcon(style()->standardIcon(icon));
+        button->setIconSize(QSize(22, 22));
+        button->setToolButtonStyle(Qt::ToolButtonIconOnly);
+        button->setFixedSize(48, 48);
+        button->setToolTip(tip);
+        button->setAccessibleName(tip);
+        button->setCursor(Qt::PointingHandCursor);
+        button->setText(name);
+        return button;
+    };
+
+    auto* homeButton = makeNavButton(QStringLiteral("Домой"), QStyle::SP_DirHomeIcon,
+                                     QStringLiteral("Главная страница Crystal Project"));
+    homeButton->setCheckable(true);
+    homeButton->setChecked(true);
+    sidebarLayout->addWidget(homeButton, 0, Qt::AlignHCenter);
+
+    auto* profilesButton = makeNavButton(QStringLiteral("Профили"), QStyle::SP_DirIcon,
+                                         QStringLiteral("Список игровых профилей"));
+    profilesButton->setCheckable(true);
+    sidebarLayout->addWidget(profilesButton, 0, Qt::AlignHCenter);
+
+    auto* accountNavButton = makeNavButton(QStringLiteral("Аккаунт"), QStyle::SP_DialogYesButton,
+                                           QStringLiteral("Управление аккаунтами"));
+    sidebarLayout->addWidget(accountNavButton, 0, Qt::AlignHCenter);
+
+    auto* settingsNavButton = makeNavButton(QStringLiteral("Настройки"), QStyle::SP_FileDialogDetailedView,
+                                            QStringLiteral("Настройки лаунчера"));
+    sidebarLayout->addWidget(settingsNavButton, 0, Qt::AlignHCenter);
+    sidebarLayout->addStretch(1);
+
+    auto* exitButton = makeNavButton(QStringLiteral("Выход"), QStyle::SP_DialogCloseButton,
+                                     QStringLiteral("Закрыть лаунчер"));
+    sidebarLayout->addWidget(exitButton, 0, Qt::AlignHCenter);
+
+    auto* navGroup = new QButtonGroup(this);
+    navGroup->setExclusive(true);
+    navGroup->addButton(homeButton);
+    navGroup->addButton(profilesButton);
+
+    m_crystalStack = new QStackedWidget(body);
+    m_crystalStack->setObjectName(QStringLiteral("CrystalContentStack"));
+
+    // Home page with a single, obvious install/play action.
+    auto* dashboard = new QWidget(m_crystalStack);
+    dashboard->setObjectName(QStringLiteral("CrystalDashboard"));
+    auto* dashboardLayout = new QVBoxLayout(dashboard);
+    dashboardLayout->setContentsMargins(10, 8, 10, 10);
+    dashboardLayout->setSpacing(16);
+
+    auto* intro = new QLabel(QStringLiteral("ТВОЙ МИР. ТВОИ ПРАВИЛА."), dashboard);
+    intro->setObjectName(QStringLiteral("CrystalEyebrow"));
+    dashboardLayout->addWidget(intro);
+
+    auto* heroCard = new QFrame(dashboard);
+    heroCard->setObjectName(QStringLiteral("CrystalHeroCard"));
+    heroCard->setMinimumHeight(390);
+    auto* heroLayout = new QHBoxLayout(heroCard);
+    heroLayout->setContentsMargins(14, 14, 24, 14);
+    heroLayout->setSpacing(24);
+
+    auto* art = new QLabel(heroCard);
+    art->setObjectName(QStringLiteral("CrystalHeroImage"));
+    art->setMinimumSize(230, 330);
+    art->setMaximumWidth(330);
+    art->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+    art->setAlignment(Qt::AlignCenter);
+    QPixmap heroPixmap(QStringLiteral(":/crystal-project/crystal-hero.png"));
+    if (!heroPixmap.isNull()) {
+        art->setPixmap(heroPixmap);
+        art->setScaledContents(true);
+    } else {
+        art->setText(QStringLiteral("CRYSTAL\nPROJECT"));
+    }
+    heroLayout->addWidget(art, 4);
+
+    auto* details = new QWidget(heroCard);
+    details->setObjectName(QStringLiteral("CrystalHeroDetails"));
+    auto* detailsLayout = new QVBoxLayout(details);
+    detailsLayout->setContentsMargins(0, 10, 0, 8);
+    detailsLayout->setSpacing(12);
+
+    auto* badge = new QLabel(QStringLiteral("ОФИЦИАЛЬНАЯ СБОРКА СЕРВЕРА"), details);
+    badge->setObjectName(QStringLiteral("CrystalEyebrow"));
+    detailsLayout->addWidget(badge);
+
+    auto* title = new QLabel(QStringLiteral("CRYSTAL PROJECT"), details);
+    title->setObjectName(QStringLiteral("CrystalHeroTitle"));
+    title->setWordWrap(true);
+    detailsLayout->addWidget(title);
+
+    auto* version = new QLabel(QStringLiteral("Minecraft 26.3  •  Fabric 0.20.1"), details);
+    version->setObjectName(QStringLiteral("CrystalHeroVersion"));
+    detailsLayout->addWidget(version);
+
+    auto* description = new QLabel(
+        QStringLiteral("Всё готово для игры на Crystal Project. Лаунчер сам установит нужные моды, настройки и Java 25. "
+                       "Не нужно искать версии и настраивать загрузчик вручную — просто установи сборку и нажми «Играть»."),
+        details);
+    description->setObjectName(QStringLiteral("CrystalHeroDescription"));
+    description->setWordWrap(true);
+    description->setMinimumHeight(92);
+    detailsLayout->addWidget(description);
+
+    auto* chips = new QHBoxLayout();
+    chips->setSpacing(8);
+    auto makeChip = [details](const QString& text) {
+        auto* chip = new QLabel(text, details);
+        chip->setObjectName(QStringLiteral("CrystalChip"));
+        chip->setAlignment(Qt::AlignCenter);
+        return chip;
+    };
+    chips->addWidget(makeChip(QStringLiteral("34 МОДА")));
+    chips->addWidget(makeChip(QStringLiteral("JAVA 25")));
+    chips->addWidget(makeChip(QStringLiteral("FABRIC")));
+    chips->addStretch(1);
+    detailsLayout->addLayout(chips);
+
+    m_crystalInstallState = new QLabel(QStringLiteral("ГОТОВО К УСТАНОВКЕ"), details);
+    m_crystalInstallState->setObjectName(QStringLiteral("CrystalInstallState"));
+    detailsLayout->addWidget(m_crystalInstallState);
+
+    m_crystalActionButton = new QPushButton(QStringLiteral("УСТАНОВИТЬ СБОРКУ"), details);
+    m_crystalActionButton->setObjectName(QStringLiteral("CrystalPrimaryButton"));
+    m_crystalActionButton->setMinimumHeight(48);
+    m_crystalActionButton->setCursor(Qt::PointingHandCursor);
+    connect(m_crystalActionButton, &QPushButton::clicked, this, [this] {
+        if (auto* instance = crystalProjectInstance()) {
+            if (instance->isRunning()) {
+                APPLICATION->showInstanceWindow(instance, QStringLiteral("console"));
+            } else {
+                APPLICATION->launch(instance);
+            }
+        } else {
+            on_actionAddInstance_triggered();
+        }
+        updateCrystalDashboard();
+    });
+    detailsLayout->addWidget(m_crystalActionButton);
+    detailsLayout->addStretch(1);
+    heroLayout->addWidget(details, 6);
+    dashboardLayout->addWidget(heroCard, 1);
+
+    auto* infoPanel = new QFrame(dashboard);
+    infoPanel->setObjectName(QStringLiteral("CrystalInfoPanel"));
+    auto* infoLayout = new QHBoxLayout(infoPanel);
+    infoLayout->setContentsMargins(18, 12, 18, 12);
+    infoLayout->setSpacing(14);
+    auto* serverTitle = new QLabel(QStringLiteral("СЕРВЕР"), infoPanel);
+    serverTitle->setObjectName(QStringLiteral("CrystalInfoCaption"));
+    infoLayout->addWidget(serverTitle);
+    auto* serverValue = new QLabel(QStringLiteral("crystal-project.xyz"), infoPanel);
+    serverValue->setObjectName(QStringLiteral("CrystalInfoValue"));
+    infoLayout->addWidget(serverValue);
+    auto* infoDivider = new QLabel(QStringLiteral("•"), infoPanel);
+    infoDivider->setObjectName(QStringLiteral("CrystalMutedText"));
+    infoLayout->addWidget(infoDivider);
+    auto* javaTitle = new QLabel(QStringLiteral("JAVA"), infoPanel);
+    javaTitle->setObjectName(QStringLiteral("CrystalInfoCaption"));
+    infoLayout->addWidget(javaTitle);
+    auto* javaValue = new QLabel(QStringLiteral("25 — загрузится автоматически при первом запуске"), infoPanel);
+    javaValue->setObjectName(QStringLiteral("CrystalInfoValue"));
+    infoLayout->addWidget(javaValue, 1);
+    dashboardLayout->addWidget(infoPanel);
+
+    m_crystalStack->addWidget(dashboard);
+    ui->horizontalLayout->removeWidget(view);
+    m_crystalStack->addWidget(view);
+
+    bodyLayout->addWidget(sidebar);
+    bodyLayout->addWidget(m_crystalStack, 1);
+    rootLayout->addWidget(body, 1);
+    ui->horizontalLayout->addWidget(root, 1);
+
+    connect(homeButton, &QToolButton::clicked, this, [this] { m_crystalStack->setCurrentIndex(0); });
+    connect(profilesButton, &QToolButton::clicked, this, [this] { m_crystalStack->setCurrentIndex(1); });
+    connect(accountNavButton, &QToolButton::clicked, this, &MainWindow::on_actionManageAccounts_triggered);
+    connect(settingsNavButton, &QToolButton::clicked, this, &MainWindow::on_actionSettings_triggered);
+    connect(exitButton, &QToolButton::clicked, this, &QWidget::close);
+
+    auto* instances = APPLICATION->instances();
+    connect(instances, &InstanceList::instancesChanged, this, &MainWindow::updateCrystalDashboard);
+    connect(instances, &InstanceList::dataIsInvalid, this, &MainWindow::updateCrystalDashboard);
+    connect(instances, &QAbstractItemModel::rowsInserted, this,
+            [this](const QModelIndex&, int, int) { updateCrystalDashboard(); });
+    connect(instances, &QAbstractItemModel::rowsRemoved, this,
+            [this](const QModelIndex&, int, int) { updateCrystalDashboard(); });
+    connect(instances, &QAbstractItemModel::modelReset, this, &MainWindow::updateCrystalDashboard);
+
+    m_crystalStack->setCurrentIndex(0);
+}
+
+BaseInstance* MainWindow::crystalProjectInstance() const
+{
+    auto* instances = APPLICATION->instances();
+    for (int i = 0; i < instances->count(); ++i) {
+        auto* instance = instances->at(i);
+        if (instance->name().compare(QStringLiteral("Crystal Project"), Qt::CaseInsensitive) == 0 ||
+            instance->getManagedPackName().compare(QStringLiteral("Crystal Project"), Qt::CaseInsensitive) == 0) {
+            return instance;
+        }
+    }
+    return nullptr;
+}
+
+void MainWindow::updateCrystalDashboard()
+{
+    if (!m_crystalActionButton || !m_crystalInstallState)
+        return;
+
+    MinecraftAccountPtr account = APPLICATION->accounts()->defaultAccount();
+    if (m_crystalAccountLabel) {
+        m_crystalAccountLabel->setText(account ? account->displayName() : QStringLiteral("Аккаунт не выбран"));
+    }
+
+    auto* instance = crystalProjectInstance();
+    if (instance) {
+        connect(instance, &BaseInstance::runningStatusChanged, this, &MainWindow::updateCrystalDashboard, Qt::UniqueConnection);
+    }
+    if (!instance) {
+        m_crystalInstallState->setText(QStringLiteral("ГОТОВО К УСТАНОВКЕ"));
+        m_crystalActionButton->setText(QStringLiteral("УСТАНОВИТЬ СБОРКУ"));
+        m_crystalActionButton->setEnabled(true);
+        m_crystalActionButton->setToolTip(QStringLiteral("Создать профиль и автоматически установить моды Crystal Project"));
+    } else if (instance->isRunning()) {
+        m_crystalInstallState->setText(QStringLiteral("ИГРА УЖЕ ЗАПУЩЕНА"));
+        m_crystalActionButton->setText(QStringLiteral("ОТКРЫТЬ КОНСОЛЬ"));
+        m_crystalActionButton->setEnabled(true);
+        m_crystalActionButton->setToolTip(QStringLiteral("Открыть окно запущенной игры"));
+    } else {
+        m_crystalInstallState->setText(QStringLiteral("СБОРКА УСТАНОВЛЕНА • МОЖНО ИГРАТЬ"));
+        m_crystalActionButton->setText(QStringLiteral("ЗАПУСТИТЬ ИГРУ"));
+        m_crystalActionButton->setEnabled(true);
+        m_crystalActionButton->setToolTip(QStringLiteral("Запустить Crystal Project"));
     }
 }
 
@@ -592,6 +919,11 @@ void MainWindow::showInstanceContextMenu(const QPoint& pos)
 
 void MainWindow::updateMainToolBar()
 {
+    if (m_crystalDashboardMode) {
+        ui->menuBar->hide();
+        ui->mainToolBar->hide();
+        return;
+    }
     ui->menuBar->setVisible(APPLICATION->settings()->get("MenuBarInsteadOfToolBar").toBool());
     ui->mainToolBar->setVisible(ui->menuBar->isNativeMenuBar() || !APPLICATION->settings()->get("MenuBarInsteadOfToolBar").toBool());
 }
@@ -749,6 +1081,7 @@ void MainWindow::changeActiveAccount()
 void MainWindow::defaultAccountChanged()
 {
     repopulateAccountsMenu();
+    updateCrystalDashboard();
 
     MinecraftAccountPtr account = APPLICATION->accounts()->defaultAccount();
 
@@ -1696,6 +2029,7 @@ void MainWindow::instanceChanged(const QModelIndex& current, [[maybe_unused]] co
 void MainWindow::instanceSelectRequest(QString id)
 {
     setSelectedInstanceById(id);
+    updateCrystalDashboard();
 }
 
 void MainWindow::instanceDataChanged(const QModelIndex& topLeft, const QModelIndex& bottomRight)
@@ -1705,6 +2039,7 @@ void MainWindow::instanceDataChanged(const QModelIndex& topLeft, const QModelInd
     if (test.contains(current)) {
         instanceChanged(current, current);
     }
+    updateCrystalDashboard();
 }
 
 void MainWindow::selectionBad()

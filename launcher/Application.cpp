@@ -748,10 +748,15 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
         m_settings->registerSetting("JvmArgs", "");
         m_settings->registerSetting("IgnoreJavaCompatibility", false);
         m_settings->registerSetting("IgnoreJavaWizard", false);
-        auto defaultEnableAutoJava = m_settings->get("JavaPath").toString().isEmpty();
-        m_settings->registerSetting("AutomaticJavaSwitch", defaultEnableAutoJava);
-        m_settings->registerSetting("AutomaticJavaDownload", defaultEnableAutoJava);
-        m_settings->registerSetting("UserAskedAboutAutomaticJavaDownload", false);
+        // Crystal Project is fixed to Minecraft 26.3, which requires Java 25.
+        // Keep Prism's managed Mojang runtime mechanism enabled so Java is
+        // downloaded automatically on first launch and selected per instance.
+        m_settings->registerSetting("AutomaticJavaSwitch", true);
+        m_settings->registerSetting("AutomaticJavaDownload", true);
+        m_settings->registerSetting("UserAskedAboutAutomaticJavaDownload", true);
+        m_settings->set("AutomaticJavaSwitch", true);
+        m_settings->set("AutomaticJavaDownload", BuildConfig.JAVA_DOWNLOADER_ENABLED);
+        m_settings->set("UserAskedAboutAutomaticJavaDownload", true);
 
         // Legacy settings
         m_settings->registerSetting("OnlineFixes", false);

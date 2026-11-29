@@ -272,9 +272,11 @@ void ThemeManager::applyCurrentlySelectedTheme(bool initial)
     auto settings = APPLICATION->settings();
     setIconTheme(settings->get("IconTheme").toString());
     themeDebugLog() << "<> Icon theme set.";
-    auto applicationTheme = settings->get("ApplicationTheme").toString();
-    if (applicationTheme == "") {
-        applicationTheme = m_defaultStyle;
+    // Crystal Project uses a fixed branded dark palette so the main dashboard
+    // and dialogs remain visually consistent on every clean or upgraded install.
+    const auto applicationTheme = QStringLiteral("dark");
+    if (settings->get("ApplicationTheme").toString() != applicationTheme) {
+        settings->set("ApplicationTheme", applicationTheme);
     }
     setApplicationTheme(applicationTheme, initial);
     themeDebugLog() << "<> Application theme set.";

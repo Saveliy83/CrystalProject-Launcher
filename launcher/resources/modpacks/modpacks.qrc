@@ -1,5 +1,6 @@
 <RCC>
   <qresource prefix="/crystal-project">
     <file alias="crystal-project.mrpack">crystal-project.mrpack</file>
+    <file alias="crystal-hero.png">crystal-hero.png</file>
   </qresource>
 </RCC>

@@ -58,6 +58,8 @@ class QLabel;
 class MinecraftLauncher;
 class BaseProfilerFactory;
 class InstanceView;
+class QStackedWidget;
+class QPushButton;
 class KonamiCode;
 class InstanceTask;
 class LabeledToolButton;
@@ -218,6 +220,9 @@ class MainWindow : public QMainWindow {
 
    private:
     void retranslateUi();
+    void setupCrystalDashboard();
+    void updateCrystalDashboard();
+    BaseInstance* crystalProjectInstance() const;
 
     void addInstance(const QString& url = QString(), const QMap<QString, QString>& extra_info = {});
     void activateInstance(BaseInstance* instance);
@@ -238,6 +243,11 @@ class MainWindow : public QMainWindow {
     QToolButton* newsLabel = nullptr;
     QLabel* m_statusLeft = nullptr;
     QLabel* m_statusCenter = nullptr;
+    QStackedWidget* m_crystalStack = nullptr;
+    QPushButton* m_crystalActionButton = nullptr;
+    QLabel* m_crystalInstallState = nullptr;
+    QLabel* m_crystalAccountLabel = nullptr;
+    bool m_crystalDashboardMode = false;
     LabeledToolButton* changeIconButton = nullptr;
     LabeledToolButton* renameButton = nullptr;
     QToolButton* helpMenuButton = nullptr;
