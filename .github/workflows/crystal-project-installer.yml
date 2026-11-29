@@ -1,0 +1,80 @@
+name: Crystal Project Windows Installer
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "crystal-project-v*"
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build-windows-installer:
+    name: Build Crystal Project Launcher (Windows x64)
+    runs-on: windows-2022
+    env:
+      ARTIFACT_NAME: Windows-MSVC
+      BUILD_PLATFORM: official
+      BUILD_TYPE: Release
+      CMAKE_PRESET: windows_msvc
+      PRISMLAUNCHER_VERSION: 1.0.0
+
+    steps:
+      - name: Checkout source and submodules
+        uses: actions/checkout@v6
+        with:
+          submodules: recursive
+
+      - name: Fetch libnbtplusplus when source was imported from ZIP
+        shell: pwsh
+        run: |
+          if (!(Test-Path "libraries/libnbtplusplus/CMakeLists.txt")) {
+            if (Test-Path "libraries/libnbtplusplus") {
+              Remove-Item "libraries/libnbtplusplus" -Recurse -Force
+            }
+            git clone --depth 1 https://github.com/PrismLauncher/libnbtplusplus.git libraries/libnbtplusplus
+          }
+
+      - name: Install build dependencies
+        uses: ./.github/actions/setup-dependencies
+        with:
+          build-type: ${{ env.BUILD_TYPE }}
+          artifact-name: ${{ env.ARTIFACT_NAME }}
+          vcvars-arch: amd64
+          qt-version: 6.10.2
+
+      - name: Configure
+        shell: pwsh
+        run: cmake --preset windows_msvc
+
+      - name: Build
+        shell: pwsh
+        run: cmake --build --preset windows_msvc --config Release --parallel
+
+      - name: Run tests
+        shell: pwsh
+        run: ctest --preset windows_msvc --build-config Release --output-on-failure
+
+      - name: Create NSIS installer and portable package
+        uses: ./.github/actions/package/windows
+        with:
+          version: 1.0.0
+          build-type: Release
+          artifact-name: Crystal-Project-Windows-x64
+          msystem: ""
+          azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          azure-subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Give installer the Crystal Project name
+        shell: pwsh
+        run: Copy-Item PrismLauncher-Setup.exe Crystal-Project-Launcher-Setup.exe
+
+      - name: Upload Crystal Project installer
+        uses: actions/upload-artifact@v7
+        with:
+          name: Crystal-Project-Launcher-Setup-Windows-x64
+          path: Crystal-Project-Launcher-Setup.exe
+          if-no-files-found: error
