@@ -569,7 +569,7 @@ void MainWindow::setupCrystalDashboard()
     auto makeNavButton = [sidebar](const QString& name, QStyle::StandardPixmap icon, const QString& tip) {
         auto* button = new QToolButton(sidebar);
         button->setObjectName(QStringLiteral("CrystalNavButton"));
-        button->setIcon(style()->standardIcon(icon));
+        button->setIcon(sidebar->style()->standardIcon(icon));
         button->setIconSize(QSize(22, 22));
         button->setToolButtonStyle(Qt::ToolButtonIconOnly);
         button->setFixedSize(48, 48);
